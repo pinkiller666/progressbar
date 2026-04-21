@@ -120,8 +120,6 @@ function getSegmentTitle(segment) {
       rgba(255, 255, 255, 0.08) 16px
     ),
     #ef4444;
-  transform: translateY(-2px);
-  box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.18) inset;
 }
 
 .segment.selected.rest {
@@ -134,8 +132,6 @@ function getSegmentTitle(segment) {
       rgba(255, 255, 255, 0.08) 16px
     ),
     #22c55e;
-  transform: translateY(-2px);
-  box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.18) inset;
 }
 
 .handle {

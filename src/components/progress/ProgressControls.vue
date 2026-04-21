@@ -1,10 +1,10 @@
 <template>
   <div class="controls">
     <div class="time-inputs">
-      <label for="hoursInput">Hours</label>
+      <label for="hoursInput">Часы</label>
       <input id="hoursInput" v-model.number="hours" type="number" min="0" step="1">
 
-      <label for="minutesInput">Minutes</label>
+      <label for="minutesInput">Минуты</label>
       <input id="minutesInput" v-model.number="minutes" type="number" min="0" max="59" step="1">
 
       <button
@@ -12,7 +12,7 @@
         type="button"
         @click="emitApplyTotalTime"
       >
-        Apply total time
+        Применить общее время
       </button>
     </div>
 
@@ -22,7 +22,7 @@
       :disabled="!canAddSegment"
       @click="$emit('add-segment')"
     >
-      Add segment
+      {{ addSegmentLabel }}
     </button>
 
     <button
@@ -31,7 +31,7 @@
       :disabled="!canRemoveLastSegment"
       @click="$emit('remove-last-segment')"
     >
-      Remove last segment
+      Удалить последний сегмент
     </button>
 
     <button
@@ -40,7 +40,7 @@
       :disabled="!canStartGrowth"
       @click="$emit('start-growth')"
     >
-      Go
+      Старт
     </button>
 
     <button
@@ -49,8 +49,9 @@
       :disabled="!isRunning"
       @click="$emit('stop-growth')"
     >
-      Stop
+      Стоп
     </button>
+
 
     <div class="status">
       {{ statusText }}
@@ -94,6 +95,10 @@ const props = defineProps({
     type: String,
     required: true,
   },
+  addSegmentLabel: {
+    type: String,
+    required: true,
+  },
 })
 
 const emit = defineEmits(['apply-total-time', 'add-segment', 'remove-last-segment', 'start-growth', 'stop-growth'])
@@ -120,6 +125,7 @@ const normalizedTotalMinutes = computed(() => {
 function emitApplyTotalTime() {
   emit('apply-total-time', normalizedTotalMinutes.value)
 }
+
 </script>
 
 <style scoped>

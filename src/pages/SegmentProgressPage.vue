@@ -12,18 +12,19 @@
 
       <ProgressControls
         :total-minutes="totalMinutes"
-        :free-space="freeSpace"
-        :is-running="isRunning"
-        :can-start-growth="canStartGrowth"
-        :can-add-segment="canAddSegment"
-        :can-remove-last-segment="canRemoveLastSegment"
-        :session-start-label="sessionStartLabel"
-        :status-text="statusText"
-        @apply-total-time="applyTotalTime"
-        @add-segment="addSegment"
-        @remove-last-segment="removeLastSegment"
-        @start-growth="startGrowth"
-        @stop-growth="stopGrowth"
+          :free-space="freeSpace"
+          :is-running="isRunning"
+          :can-start-growth="canStartGrowth"
+          :can-add-segment="canAddSegment"
+          :can-remove-last-segment="canRemoveLastSegment"
+          :session-start-label="sessionStartLabel"
+          :status-text="statusText"
+          :add-segment-label="addSegmentLabel"
+          @apply-total-time="applyTotalTime"
+          @add-segment="addSegment"
+          @remove-last-segment="removeLastSegment"
+          @start-growth="startGrowth"
+          @stop-growth="stopGrowth"
       />
 
       <SegmentInfoPanel
@@ -87,6 +88,7 @@ const {
   addTaskToSelectedSegment,
   removeTaskFromSelectedSegment,
   applyFirstSegmentStartTime,
+  addSegmentLabel,
 } = useSegmentProgress()
 
 onMounted(() => {

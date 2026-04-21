@@ -1,11 +1,11 @@
 <template>
   <div class="segment-info">
     <h2 class="segment-info-title">
-      Segment {{ segmentIndex + 1 }} ({{ segment.type }})
+      Сегмент {{ segmentIndex + 1 }} ({{ segment.type }})
     </h2>
 
     <p class="segment-info-row">
-      <strong>Start:</strong>
+      <strong>Начало:</strong>
       <span>{{ segmentStartLabel }}</span>
 
       <template v-if="canEditStartTime">
@@ -20,18 +20,18 @@
           type="button"
           @click="$emit('apply-start-time')"
         >
-          Apply
+          Применить
         </button>
       </template>
     </p>
 
     <p class="segment-info-row">
-      <strong>End:</strong>
+      <strong>Завершение:</strong>
       <span>{{ segmentEndLabel }}</span>
     </p>
 
     <p class="segment-info-row">
-      <strong>Duration:</strong>
+      <strong>Продолжительность:</strong>
       <span>{{ segmentDurationLabel }}</span>
     </p>
 
@@ -40,15 +40,15 @@
         v-model="taskText"
         class="task-input"
         type="text"
-        placeholder="What did you do in this segment?"
+        placeholder="Что я делал?"
         @keydown.enter.prevent="submitTask"
       >
       <button class="task-add-button" type="button" @click="submitTask">
-        Add task
+        Добавить задачу
       </button>
     </div>
 
-    <p v-if="!segment.tasks.length" class="task-empty">No tasks yet.</p>
+    <p v-if="!segment.tasks.length" class="task-empty">Задачи пока не внесены</p>
 
     <ul v-else class="task-list">
       <li v-for="(task, taskIndex) in segment.tasks" :key="taskIndex">
@@ -58,7 +58,7 @@
           type="button"
           @click="$emit('remove-task', taskIndex)"
         >
-          Delete
+          Удалить
         </button>
       </li>
     </ul>
@@ -69,7 +69,7 @@
         type="button"
         @click="$emit('delete-segment')"
       >
-        Delete segment
+        Удалить сегмент
       </button>
 
       <button
@@ -77,7 +77,7 @@
         type="button"
         @click="$emit('close')"
       >
-        Close
+        Закрыть
       </button>
     </div>
   </div>

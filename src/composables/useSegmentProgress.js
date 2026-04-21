@@ -10,12 +10,12 @@ const currentMode = APP_MODES.TEST_START_EMPTY
 const STORAGE_KEY = 'segment_progress_bar_state_v1'
 const MOSCOW_TIME_ZONE = 'Europe/Moscow'
 
-const minSeg = 5
+const minSeg = 1
 const minStep = 1
 
 export function useSegmentProgress() {
   const segments = ref([])
-  const totalMinutes = ref(100)
+  const totalMinutes = ref(360)
   const selectedSegmentIndex = ref(null)
   const draggingHandleIndex = ref(null)
   const isRunning = ref(false)
@@ -58,20 +58,20 @@ export function useSegmentProgress() {
 
   const sessionStartLabel = computed(() => {
     if (sessionStartTime.value === null) {
-      return 'Not started'
+      return 'Не начато'
     }
 
     return formatClockTime(sessionStartTime.value)
   })
 
   const statusText = computed(() => {
-    const runningText = isRunning.value ? 'Running' : 'Stopped'
+    const runningText = isRunning.value ? 'Идёт' : 'Остановлено'
 
     if (freeSpace.value >= minSeg) {
-      return `Total: ${formatMinutes(totalMinutes.value)} · Free space: ${formatMinutes(freeSpace.value)} · Session start: ${sessionStartLabel.value} · ${runningText}`
+      return `Всего: ${formatMinutes(totalMinutes.value)} · Оставшееся время: ${formatMinutes(freeSpace.value)} · Начало сессии: ${sessionStartLabel.value} · ${runningText}`
     }
 
-    return `Total: ${formatMinutes(totalMinutes.value)} · Free space: ${formatMinutes(freeSpace.value)}. Not enough room for a new segment. · Session start: ${sessionStartLabel.value} · ${runningText}`
+    return `Всего: ${formatMinutes(totalMinutes.value)} · Оставшееся время: ${formatMinutes(freeSpace.value)}. Нет места для нового сегмента · Начало сессии: ${sessionStartLabel.value} · ${runningText}`
   })
 
   const selectedSegmentStartLabel = computed(() => {
@@ -441,7 +441,7 @@ export function useSegmentProgress() {
 
     growthIntervalId = window.setInterval(() => {
       growRightmostSegment()
-    }, 3000)
+    }, 60000)
   }
 
   function stopAutoGrowth() {
@@ -598,6 +598,20 @@ export function useSegmentProgress() {
     applyHandleMovement(getPointerClientX(event))
   }
 
+  const addSegmentLabel = computed(() => {
+  if (segments.value.length === 0) {
+    return 'Начать работать'
+  }
+
+  const lastSegment = segments.value[segments.value.length - 1]
+
+  if (lastSegment.type === 'work') {
+    return 'Пойти на отдых'
+  }
+
+  return 'Начать работать'
+})
+
   return {
     segments,
     totalMinutes,
@@ -632,5 +646,6 @@ export function useSegmentProgress() {
     addTaskToSelectedSegment,
     removeTaskFromSelectedSegment,
     applyFirstSegmentStartTime,
+    addSegmentLabel,
   }
 }
