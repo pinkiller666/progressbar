@@ -352,6 +352,7 @@ export function useSegmentProgress() {
     }
 
     segments.value.push(createSegment(getNextSegmentType(), minSeg))
+    selectedSegmentIndex.value = segments.value.length - 1
     renderAfterStateChange()
   }
 

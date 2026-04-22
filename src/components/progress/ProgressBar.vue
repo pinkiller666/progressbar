@@ -14,11 +14,14 @@
 
       <div
         class="handle"
-        :class="{ dragging: draggingHandleIndex === index }"
+        :class="[
+          `handle-${segment.type}`,
+          { dragging: draggingHandleIndex === index }
+        ]"
         :data-index="index"
         :style="{ left: `${getHandleLeftPx(index)}px` }"
-        @mousedown.prevent="$emit('start-handle-drag', index, $event)"
-        @touchstart.prevent="$emit('start-handle-drag', index, $event)"
+        @mousedown.prevent="handlePointerDown(index, $event)"
+        @touchstart.prevent="handlePointerDown(index, $event)"
       />
     </template>
   </div>
@@ -46,7 +49,7 @@ const props = defineProps({
   },
 })
 
-defineEmits(['select-segment', 'start-handle-drag'])
+const emit = defineEmits(['select-segment', 'start-handle-drag'])
 
 const progressBarRef = ref(null)
 
@@ -76,6 +79,11 @@ function getSegmentTitle(segment) {
   }
 
   return segment.tasks.join('\n')
+}
+
+function handlePointerDown(index, event) {
+  emit('select-segment', index)
+  emit('start-handle-drag', index, event)
 }
 </script>
 
@@ -154,6 +162,26 @@ function getSegmentTitle(segment) {
 
 .handle.dragging {
   background: rgba(239, 68, 68, 0.9);
+}
+
+.handle.handle-work {
+  background: #7f1d1d;
+}
+
+.handle.handle-rest {
+  background: #166534;
+}
+
+.handle.handle-work:hover {
+  background: #991b1b;
+}
+
+.handle.handle-rest:hover {
+  background: #15803d;
+}
+
+.handle.dragging {
+  background: rgba(17, 24, 39, 0.95);
 }
 
 @media (max-width: 640px) {
