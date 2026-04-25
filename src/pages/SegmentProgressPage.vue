@@ -2,29 +2,30 @@
   <div class="page">
     <div class="panel">
       <ProgressBar
-        :segments="segments"
-        :total-minutes="totalMinutes"
-        :selected-segment-index="selectedSegmentIndex"
-        :dragging-handle-index="draggingHandleIndex"
-        @select-segment="selectSegment"
-        @start-handle-drag="startHandleDrag"
+          :segments="segments"
+          :total-minutes="totalMinutes"
+          :selected-segment-index="selectedSegmentIndex"
+          :dragging-handle-index="draggingHandleIndex"
+          :is-running="isRunning"
+          :selected-segment="selectedSegment"
+          :active-segment="activeSegment"
+          @select-segment="selectSegment"
+          @start-handle-drag="startHandleDrag"
       />
 
       <ProgressControls
-        :total-minutes="totalMinutes"
+          :total-minutes="totalMinutes"
           :free-space="freeSpace"
           :is-running="isRunning"
           :can-start-growth="canStartGrowth"
           :can-add-segment="canAddSegment"
-          :can-remove-last-segment="canRemoveLastSegment"
           :session-start-label="sessionStartLabel"
           :status-text="statusText"
           :add-segment-label="addSegmentLabel"
           @apply-total-time="applyTotalTime"
           @add-segment="addSegment"
-          @remove-last-segment="removeLastSegment"
-          @start-growth="startGrowth"
-          @stop-growth="stopGrowth"
+          @toggle-running="toggleRunning"
+          @reset-progress="resetProgress"
       />
 
       <SegmentInfoPanel
@@ -81,14 +82,14 @@ const {
   startHandleDrag,
   applyTotalTime,
   addSegment,
-  removeLastSegment,
+  toggleRunning,
   removeSelectedSegment,
-  startGrowth,
-  stopGrowth,
   addTaskToSelectedSegment,
   removeTaskFromSelectedSegment,
   applyFirstSegmentStartTime,
   addSegmentLabel,
+  resetProgress,
+  activeSegment,
 } = useSegmentProgress()
 
 onMounted(() => {

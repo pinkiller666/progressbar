@@ -1,4 +1,16 @@
 import { computed, ref } from 'vue'
+import { useSegmentStorage } from './useSegmentStorage'
+import {
+  formatMinutes,
+} from './utils/timeFormatters'
+import { useSegmentDrag } from './useSegmentDrag'
+import {
+  createSegment,
+  getSegmentsTotalDuration,
+  getSegmentStartMinutes,
+  getNextSegmentType,
+} from './utils/segmentHelpers'
+import { useSessionTime } from './useSessionTime'
 
 const APP_MODES = {
   WORK: 'work',
@@ -7,8 +19,7 @@ const APP_MODES = {
 }
 
 const currentMode = APP_MODES.TEST_START_EMPTY
-const STORAGE_KEY = 'segment_progress_bar_state_v1'
-const MOSCOW_TIME_ZONE = 'Europe/Moscow'
+const { saveState, loadState } = useSegmentStorage()
 
 const minSeg = 1
 const minStep = 1
@@ -19,10 +30,14 @@ export function useSegmentProgress() {
   const selectedSegmentIndex = ref(null)
   const draggingHandleIndex = ref(null)
   const isRunning = ref(false)
-  const startTimeInput = ref('')
-  const sessionStartTime = ref(null)
+  const runningSegmentIndex = ref(null)
+  const runningSegmentBaseDuration = ref(0)
+  const runningStartedAt = ref(null)
+  const nowTick = ref(Date.now())
 
   let growthIntervalId = null
+
+  const shouldResumeAfterDrag = ref(false)
 
   const selectedSegment = computed(() => {
     if (selectedSegmentIndex.value === null) {
@@ -32,16 +47,34 @@ export function useSegmentProgress() {
     return segments.value[selectedSegmentIndex.value] ?? null
   })
 
+  const {
+    sessionStartTime,
+    startTimeInput,
+
+    sessionStartLabel,
+    canEditSelectedStartTime,
+    selectedSegmentStartLabel,
+    selectedSegmentEndLabel,
+    selectedSegmentDurationLabel,
+
+    syncStartInput,
+    setSessionStartTime,
+    ensureSessionStarted,
+    applyFirstSegmentStartTime: applyFirstSegmentStartTimeBase,
+  } = useSessionTime({
+    selectedSegmentIndex,
+    selectedSegment,
+    getSegmentStartMinutes: (index) => {
+      return getSegmentStartMinutes(segments.value, index)
+    },
+  })
+
   const freeSpace = computed(() => {
-    return totalMinutes.value - getArrSum()
+    return totalMinutes.value - getSegmentsTotalDuration(segments.value)
   })
 
   const canAddSegment = computed(() => {
     return freeSpace.value >= minSeg
-  })
-
-  const canRemoveLastSegment = computed(() => {
-    return segments.value.length > 0
   })
 
   const canStartGrowth = computed(() => {
@@ -56,14 +89,6 @@ export function useSegmentProgress() {
     return shouldCreateFirstSegmentOnStart()
   })
 
-  const sessionStartLabel = computed(() => {
-    if (sessionStartTime.value === null) {
-      return 'Не начато'
-    }
-
-    return formatClockTime(sessionStartTime.value)
-  })
-
   const statusText = computed(() => {
     const runningText = isRunning.value ? 'Идёт' : 'Остановлено'
 
@@ -74,40 +99,9 @@ export function useSegmentProgress() {
     return `Всего: ${formatMinutes(totalMinutes.value)} · Оставшееся время: ${formatMinutes(freeSpace.value)}. Нет места для нового сегмента · Начало сессии: ${sessionStartLabel.value} · ${runningText}`
   })
 
-  const selectedSegmentStartLabel = computed(() => {
-    if (selectedSegmentIndex.value === null) {
-      return ''
-    }
-
-    const startMinutes = getSegmentStartMinutes(selectedSegmentIndex.value)
-    return getAbsoluteSegmentTime(startMinutes)
-  })
-
-  const selectedSegmentEndLabel = computed(() => {
-    if (selectedSegmentIndex.value === null || !selectedSegment.value) {
-      return ''
-    }
-
-    const startMinutes = getSegmentStartMinutes(selectedSegmentIndex.value)
-    return getAbsoluteSegmentTime(startMinutes + selectedSegment.value.duration)
-  })
-
-  const selectedSegmentDurationLabel = computed(() => {
-    if (!selectedSegment.value) {
-      return ''
-    }
-
-    return formatMinutes(selectedSegment.value.duration)
-  })
-
-  const canEditSelectedStartTime = computed(() => {
-    return selectedSegmentIndex.value === 0 && sessionStartTime.value !== null
-  })
-
   function init() {
     setupSegmentsForMode()
-    syncStartInput()
-    renderAfterStateChange()
+    syncAfterChange()
 
     document.addEventListener('mousemove', onGlobalPointerMove)
     document.addEventListener('mouseup', stopHandleDrag)
@@ -128,202 +122,26 @@ export function useSegmentProgress() {
     document.removeEventListener('touchend', stopHandleDrag)
   }
 
-  function createSegment(type, duration = minSeg) {
-    return {
-      type,
-      duration,
-      tasks: [],
-    }
-  }
-
-  function getTodayMoscowDateString(dateValue = new Date()) {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: MOSCOW_TIME_ZONE,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(dateValue)
-  }
-
-  function saveState() {
-    const payload = {
-      dateMoscow: getTodayMoscowDateString(),
-      totalMinutes: totalMinutes.value,
-      segments: segments.value,
-      selectedSegmentIndex: selectedSegmentIndex.value,
-      isRunning: isRunning.value,
-      sessionStartTime: sessionStartTime.value ? sessionStartTime.value.toISOString() : null,
-    }
-
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
-  }
-
-  function clearStoredState() {
-    localStorage.removeItem(STORAGE_KEY)
-  }
-
-  function loadState() {
-    const rawState = localStorage.getItem(STORAGE_KEY)
-
-    if (!rawState) {
-      return false
-    }
-
-    try {
-      const parsedState = JSON.parse(rawState)
-      const todayMoscow = getTodayMoscowDateString()
-
-      if (parsedState.dateMoscow !== todayMoscow) {
-        clearStoredState()
-        return false
-      }
-
-      if (!Array.isArray(parsedState.segments)) {
-        clearStoredState()
-        return false
-      }
-
-      segments.value = parsedState.segments.map((segmentData) => ({
-        type: segmentData.type === 'rest' ? 'rest' : 'work',
-        duration: typeof segmentData.duration === 'number' ? segmentData.duration : minSeg,
-        tasks: Array.isArray(segmentData.tasks)
-          ? segmentData.tasks.filter((task) => typeof task === 'string')
-          : [],
-      }))
-
-      totalMinutes.value = typeof parsedState.totalMinutes === 'number'
-        ? parsedState.totalMinutes
-        : totalMinutes.value
-
-      selectedSegmentIndex.value = typeof parsedState.selectedSegmentIndex === 'number'
-        ? parsedState.selectedSegmentIndex
-        : null
-
-      isRunning.value = Boolean(parsedState.isRunning)
-
-      if (typeof parsedState.sessionStartTime === 'string') {
-        sessionStartTime.value = new Date(parsedState.sessionStartTime)
-      } else {
-        sessionStartTime.value = null
-      }
-
-      return true
-    } catch {
-      clearStoredState()
-      return false
-    }
-  }
-
-  function setupSegmentsForMode() {
-    if (loadState()) {
-      return
-    }
-
-    if (currentMode === APP_MODES.TEST_THREE_SEGMENTS) {
-      segments.value = [
-        createSegment('work', 20),
-        createSegment('rest', 20),
-        createSegment('work', 30),
-      ]
-      return
-    }
-
-    segments.value = []
-  }
-
   function shouldCreateFirstSegmentOnStart() {
     return currentMode === APP_MODES.TEST_START_EMPTY || currentMode === APP_MODES.WORK
   }
 
-  function getArrSum() {
-    return segments.value.reduce((sum, segment) => sum + segment.duration, 0)
-  }
-
-  function formatMinutes(totalValue) {
-    const hours = Math.floor(totalValue / 60)
-    const minutes = totalValue % 60
-
-    if (hours === 0) {
-      return `${minutes} min`
-    }
-
-    if (minutes === 0) {
-      return `${hours} h`
-    }
-
-    return `${hours} h ${minutes} min`
-  }
-
-  function formatClockTime(dateValue) {
-    return dateValue.toLocaleTimeString('ru-RU', {
-      timeZone: MOSCOW_TIME_ZONE,
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  }
-
-  function formatTimeInputValue(dateValue) {
-    return dateValue.toLocaleTimeString('en-GB', {
-      timeZone: MOSCOW_TIME_ZONE,
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    })
-  }
-
-  function getSegmentStartMinutes(index) {
-    let start = 0
-
-    for (let i = 0; i < index; i += 1) {
-      start += segments.value[i].duration
-    }
-
-    return start
-  }
-
-  function getAbsoluteSegmentDate(offsetMinutes) {
-    if (sessionStartTime.value === null) {
-      return null
-    }
-
-    return new Date(sessionStartTime.value.getTime() + offsetMinutes * 60 * 1000)
-  }
-
-  function getAbsoluteSegmentTime(offsetMinutes) {
-    if (sessionStartTime.value === null) {
-      return formatMinutes(offsetMinutes)
-    }
-
-    const absoluteTime = getAbsoluteSegmentDate(offsetMinutes)
-    return formatClockTime(absoluteTime)
-  }
-
-  function syncStartInput() {
-    if (canEditSelectedStartTime.value && sessionStartTime.value) {
-      startTimeInput.value = formatTimeInputValue(sessionStartTime.value)
-      return
-    }
-
-    startTimeInput.value = ''
-  }
-
-  function renderAfterStateChange() {
-    syncStartInput()
-    saveState()
-  }
-
   function selectSegment(index) {
     selectedSegmentIndex.value = index
-    renderAfterStateChange()
+
+    syncStartInput()
+    persist()
   }
 
   function clearSelectedSegment() {
     selectedSegmentIndex.value = null
-    renderAfterStateChange()
+
+    syncStartInput()
+    persist()
   }
 
   function applyTotalTime(nextTotalMinutes) {
-    const arrSum = getArrSum()
+    const arrSum = getSegmentsTotalDuration(segments.value)
 
     if (nextTotalMinutes < arrSum) {
       return
@@ -334,16 +152,9 @@ export function useSegmentProgress() {
     }
 
     totalMinutes.value = nextTotalMinutes
-    renderAfterStateChange()
-  }
 
-  function getNextSegmentType() {
-    if (segments.value.length === 0) {
-      return 'work'
-    }
-
-    const lastSegment = segments.value[segments.value.length - 1]
-    return lastSegment.type === 'work' ? 'rest' : 'work'
+    syncStartInput()
+    persist()
   }
 
   function addSegment() {
@@ -351,26 +162,22 @@ export function useSegmentProgress() {
       return
     }
 
-    segments.value.push(createSegment(getNextSegmentType(), minSeg))
-    selectedSegmentIndex.value = segments.value.length - 1
-    renderAfterStateChange()
-  }
+    segments.value.push(
+        createSegment(getNextSegmentType(segments.value), minSeg)
+    )
 
-  function removeLastSegment() {
-    if (segments.value.length === 0) {
+    selectedSegmentIndex.value = segments.value.length - 1
+
+    if (!isRunning.value) {
+      startGrowth()
       return
     }
 
-    segments.value.pop()
+    runningSegmentIndex.value = segments.value.length - 1
+    runningSegmentBaseDuration.value = segments.value.at(-1).duration
+    runningStartedAt.value = new Date()
 
-    if (
-      selectedSegmentIndex.value !== null &&
-      selectedSegmentIndex.value >= segments.value.length
-    ) {
-      selectedSegmentIndex.value = null
-    }
-
-    renderAfterStateChange()
+    syncAfterChange()
   }
 
   function removeSelectedSegment() {
@@ -380,7 +187,14 @@ export function useSegmentProgress() {
 
     segments.value.splice(selectedSegmentIndex.value, 1)
     selectedSegmentIndex.value = null
-    renderAfterStateChange()
+
+    syncStartInput()
+    persist()
+  }
+
+  function syncAfterChange() {
+    syncStartInput()
+    persist()
   }
 
   function addTaskToSelectedSegment(taskText) {
@@ -389,7 +203,9 @@ export function useSegmentProgress() {
     }
 
     selectedSegment.value.tasks.push(taskText)
-    renderAfterStateChange()
+
+    syncStartInput()
+    persist()
   }
 
   function removeTaskFromSelectedSegment(taskIndex) {
@@ -398,7 +214,9 @@ export function useSegmentProgress() {
     }
 
     selectedSegment.value.tasks.splice(taskIndex, 1)
-    renderAfterStateChange()
+
+    syncStartInput()
+    persist()
   }
 
   function startGrowth() {
@@ -411,38 +229,27 @@ export function useSegmentProgress() {
       selectedSegmentIndex.value = 0
     }
 
-    if (sessionStartTime.value === null) {
-      sessionStartTime.value = new Date()
-    }
+    ensureSessionStarted()
+
+    const activeIndex = segments.value.length - 1
+
+    runningSegmentIndex.value = activeIndex
+    runningSegmentBaseDuration.value = segments.value[activeIndex].duration
+    runningStartedAt.value = new Date()
 
     isRunning.value = true
     startAutoGrowth()
-    renderAfterStateChange()
-  }
 
-  function stopGrowth() {
-    isRunning.value = false
-    stopAutoGrowth()
-    renderAfterStateChange()
-  }
-
-  function growRightmostSegment() {
-    if (freeSpace.value < minStep) {
-      stopGrowth()
-      return
-    }
-
-    const rightmostIndex = segments.value.length - 1
-    segments.value[rightmostIndex].duration += minStep
-    renderAfterStateChange()
+    syncAfterChange()
   }
 
   function startAutoGrowth() {
     stopAutoGrowth()
 
     growthIntervalId = window.setInterval(() => {
-      growRightmostSegment()
-    }, 60000)
+      nowTick.value = Date.now()
+      syncRunningSegmentDuration()
+    }, 1000)
   }
 
   function stopAutoGrowth() {
@@ -452,166 +259,217 @@ export function useSegmentProgress() {
     }
   }
 
-  function applyFirstSegmentStartTime() {
-    if (!canEditSelectedStartTime.value || !startTimeInput.value.includes(':')) {
-      return
-    }
+  function stopGrowth() {
+    syncRunningSegmentDuration()
 
-    const [hoursText, minutesText] = startTimeInput.value.split(':')
-    const nextHours = Number(hoursText)
-    const nextMinutes = Number(minutesText)
+    isRunning.value = false
+    stopAutoGrowth()
 
-    if (!Number.isFinite(nextHours) || !Number.isFinite(nextMinutes)) {
-      return
-    }
+    runningSegmentIndex.value = null
+    runningSegmentBaseDuration.value = 0
+    runningStartedAt.value = null
 
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: MOSCOW_TIME_ZONE,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(sessionStartTime.value)
-
-    const year = parts.find((part) => part.type === 'year')?.value
-    const month = parts.find((part) => part.type === 'month')?.value
-    const day = parts.find((part) => part.type === 'day')?.value
-
-    sessionStartTime.value = new Date(
-      `${year}-${month}-${day}T${String(nextHours).padStart(2, '0')}:${String(nextMinutes).padStart(2, '0')}:00+03:00`
-    )
-
-    renderAfterStateChange()
+    syncAfterChange()
   }
 
+  function syncRunningSegmentDuration() {
+    if (draggingHandleIndex.value !== null) {
+      return
+    }
+    if (!isRunning.value) {
+      return
+    }
+
+    if (runningSegmentIndex.value === null || runningStartedAt.value === null) {
+      return
+    }
+
+    const segment = segments.value[runningSegmentIndex.value]
+
+    if (!segment) {
+      stopGrowth()
+      return
+    }
+
+    const elapsedMs = nowTick.value - runningStartedAt.value.getTime()
+    const elapsedMinutes = Math.floor(elapsedMs / 60000)
+    const nextDuration = runningSegmentBaseDuration.value + elapsedMinutes
+
+    const usedByOtherSegments = segments.value.reduce((sum, currentSegment, index) => {
+      if (index === runningSegmentIndex.value) {
+        return sum
+      }
+
+      return sum + currentSegment.duration
+    }, 0)
+
+    const maxDuration = totalMinutes.value - usedByOtherSegments
+
+    if (nextDuration >= maxDuration) {
+      segment.duration = maxDuration
+      stopGrowth()
+      return
+    }
+
+    segment.duration = Math.max(minSeg, nextDuration)
+    syncAfterChange()
+  }
+
+  function toggleRunning() {
+    if (isRunning.value) {
+      stopGrowth()
+      return
+    }
+
+    startGrowth()
+  }
+
+  function setupSegmentsForMode() {
+    const stored = loadState()
+
+    if (!stored) {
+      segments.value = []
+      return
+    }
+
+    if (Array.isArray(stored.segments)) {
+      segments.value = stored.segments
+    }
+
+    totalMinutes.value = stored.totalMinutes ?? totalMinutes.value
+    selectedSegmentIndex.value = stored.selectedSegmentIndex ?? null
+    isRunning.value = Boolean(stored.isRunning)
+
+    if (stored.sessionStartTime) {
+      setSessionStartTime(new Date(stored.sessionStartTime))
+    }
+
+    runningSegmentIndex.value =
+        typeof stored.runningSegmentIndex === 'number'
+            ? stored.runningSegmentIndex
+            : null
+
+    runningSegmentBaseDuration.value =
+        typeof stored.runningSegmentBaseDuration === 'number'
+            ? stored.runningSegmentBaseDuration
+            : 0
+
+    runningStartedAt.value = stored.runningStartedAt
+        ? new Date(stored.runningStartedAt)
+        : null
+
+    if (isRunning.value) {
+      nowTick.value = Date.now()
+      syncRunningSegmentDuration()
+    }
+  }
+
+  function applyFirstSegmentStartTime() {
+    const isApplied = applyFirstSegmentStartTimeBase()
+
+    if (!isApplied) {
+      return
+    }
+
+    persist()
+  }
+
+  function persist() {
+    saveState({
+      totalMinutes: totalMinutes.value,
+      segments: segments.value,
+      selectedSegmentIndex: selectedSegmentIndex.value,
+      isRunning: isRunning.value,
+      sessionStartTime: sessionStartTime.value
+          ? sessionStartTime.value.toISOString()
+          : null,
+
+      runningSegmentIndex: runningSegmentIndex.value,
+      runningSegmentBaseDuration: runningSegmentBaseDuration.value,
+      runningStartedAt: runningStartedAt.value
+          ? runningStartedAt.value.toISOString()
+          : null,
+    })
+  }
+
+  function resetProgress() {
+    stopAutoGrowth()
+
+    segments.value = []
+    selectedSegmentIndex.value = null
+    draggingHandleIndex.value = null
+    isRunning.value = false
+
+    runningSegmentIndex.value = null
+    runningSegmentBaseDuration.value = 0
+    runningStartedAt.value = null
+
+    setSessionStartTime(null)
+    nowTick.value = Date.now()
+    syncAfterChange()
+  }
+
+  const {
+    startHandleDrag: startHandleDragBase,
+    stopHandleDrag: stopHandleDragBase,
+    onGlobalPointerMove,
+    onGlobalTouchMove,
+  } = useSegmentDrag({
+    draggingHandleIndex,
+    segments,
+    totalMinutes,
+    minSeg,
+    minStep,
+    syncAfterChange,
+  })
+
+  const addSegmentLabel = computed(() => {
+    if (segments.value.length === 0) {
+      return 'Начать работать'
+    }
+
+    const lastSegment = segments.value[segments.value.length - 1]
+
+    if (lastSegment.type === 'work') {
+      return 'Пойти на отдых'
+    }
+
+    return 'Начать работать'
+  })
+
+  const activeSegment = computed(() => {
+    if (segments.value.length === 0) {
+      return null
+    }
+
+    if (isRunning.value && runningSegmentIndex.value !== null) {
+      return segments.value[runningSegmentIndex.value]
+    }
+
+    return segments.value[segments.value.length - 1]
+  })
+
   function startHandleDrag(index) {
-    draggingHandleIndex.value = index
+    shouldResumeAfterDrag.value = isRunning.value
+
+    if (isRunning.value) {
+      stopGrowth()
+    }
+
+    startHandleDragBase(index)
   }
 
   function stopHandleDrag() {
-    draggingHandleIndex.value = null
-  }
+    stopHandleDragBase()
 
-  function getPointerClientX(event) {
-    if (typeof event.clientX === 'number') {
-      return event.clientX
-    }
-
-    if (event.touches && event.touches[0]) {
-      return event.touches[0].clientX
-    }
-
-    if (event.changedTouches && event.changedTouches[0]) {
-      return event.changedTouches[0].clientX
-    }
-
-    return null
-  }
-
-  function applyHandleMovement(clientX) {
-    if (draggingHandleIndex.value === null || clientX === null) {
+    if (shouldResumeAfterDrag.value) {
+      shouldResumeAfterDrag.value = false
+      startGrowth()
       return
     }
 
-    const progressBar = document.querySelector('.progress-bar')
-
-    if (!progressBar) {
-      return
-    }
-
-    const handleIndex = draggingHandleIndex.value
-    const barRect = progressBar.getBoundingClientRect()
-
-    let newLeft = clientX - barRect.left
-
-    if (newLeft < 0) {
-      newLeft = 0
-    }
-
-    if (newLeft > barRect.width) {
-      newLeft = barRect.width
-    }
-
-    let rawValue = (newLeft / barRect.width) * totalMinutes.value
-    let snappedValue = Math.round(rawValue / minStep) * minStep
-
-    if (snappedValue < 0) {
-      snappedValue = 0
-    }
-
-    if (snappedValue > totalMinutes.value) {
-      snappedValue = totalMinutes.value
-    }
-
-    let leftSum = 0
-
-    for (let i = 0; i < handleIndex; i += 1) {
-      leftSum += segments.value[i].duration
-    }
-
-    if (handleIndex < segments.value.length - 1) {
-      const pairSum =
-        segments.value[handleIndex].duration +
-        segments.value[handleIndex + 1].duration
-
-      let newCurrent = snappedValue - leftSum
-      let newNext = pairSum - newCurrent
-
-      if (newCurrent < minSeg) {
-        newCurrent = minSeg
-        newNext = pairSum - newCurrent
-      }
-
-      if (newNext < minSeg) {
-        newNext = minSeg
-        newCurrent = pairSum - newNext
-      }
-
-      segments.value[handleIndex].duration = newCurrent
-      segments.value[handleIndex + 1].duration = newNext
-    } else {
-      let newLast = snappedValue - leftSum
-      const maxLast = totalMinutes.value - leftSum
-
-      if (newLast < minSeg) {
-        newLast = minSeg
-      }
-
-      if (newLast > maxLast) {
-        newLast = maxLast
-      }
-
-      segments.value[handleIndex].duration = newLast
-    }
-
-    renderAfterStateChange()
+    shouldResumeAfterDrag.value = false
   }
-
-  function onGlobalPointerMove(event) {
-    applyHandleMovement(getPointerClientX(event))
-  }
-
-  function onGlobalTouchMove(event) {
-    if (draggingHandleIndex.value === null) {
-      return
-    }
-
-    event.preventDefault()
-    applyHandleMovement(getPointerClientX(event))
-  }
-
-  const addSegmentLabel = computed(() => {
-  if (segments.value.length === 0) {
-    return 'Начать работать'
-  }
-
-  const lastSegment = segments.value[segments.value.length - 1]
-
-  if (lastSegment.type === 'work') {
-    return 'Пойти на отдых'
-  }
-
-  return 'Начать работать'
-})
 
   return {
     segments,
@@ -623,9 +481,9 @@ export function useSegmentProgress() {
     freeSpace,
     canStartGrowth,
     canAddSegment,
-    canRemoveLastSegment,
     sessionStartLabel,
     statusText,
+    addSegmentLabel,
     selectedSegmentStartLabel,
     selectedSegmentEndLabel,
     selectedSegmentDurationLabel,
@@ -640,13 +498,12 @@ export function useSegmentProgress() {
     startHandleDrag,
     applyTotalTime,
     addSegment,
-    removeLastSegment,
+    toggleRunning,
     removeSelectedSegment,
-    startGrowth,
-    stopGrowth,
     addTaskToSelectedSegment,
     removeTaskFromSelectedSegment,
     applyFirstSegmentStartTime,
-    addSegmentLabel,
+    resetProgress,
+    activeSegment,
   }
 }

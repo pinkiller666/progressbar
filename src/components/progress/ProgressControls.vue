@@ -1,66 +1,53 @@
 <template>
   <div class="controls">
-    <div class="time-inputs">
-      <label for="hoursInput">Часы</label>
-      <input id="hoursInput" v-model.number="hours" type="number" min="0" step="1">
-
-      <label for="minutesInput">Минуты</label>
-      <input id="minutesInput" v-model.number="minutes" type="number" min="0" max="59" step="1">
+    <div class="main-controls">
+      <button
+          class="add-button"
+          type="button"
+          :disabled="!canAddSegment"
+          @click="$emit('add-segment')"
+      >
+        {{ addSegmentLabel }}
+      </button>
 
       <button
-        class="apply-button"
-        type="button"
-        @click="emitApplyTotalTime"
+          class="run-button"
+          type="button"
+          :disabled="!isRunning && !canStartGrowth"
+          @click="$emit('toggle-running')"
       >
-        Применить общее время
+        {{ isRunning ? '■' : '▶' }}
       </button>
+
+
     </div>
-
-    <button
-      class="add-button"
-      type="button"
-      :disabled="!canAddSegment"
-      @click="$emit('add-segment')"
-    >
-      {{ addSegmentLabel }}
-    </button>
-
-    <button
-      class="remove-button"
-      type="button"
-      :disabled="!canRemoveLastSegment"
-      @click="$emit('remove-last-segment')"
-    >
-      Удалить последний сегмент
-    </button>
-
-    <button
-      class="run-button"
-      type="button"
-      :disabled="!canStartGrowth"
-      @click="$emit('start-growth')"
-    >
-      Старт
-    </button>
-
-    <button
-      class="run-button"
-      type="button"
-      :disabled="!isRunning"
-      @click="$emit('stop-growth')"
-    >
-      Стоп
-    </button>
-
 
     <div class="status">
       {{ statusText }}
     </div>
   </div>
+  <div class="settings-wrapper">
+    <button
+        class="settings-button"
+        type="button"
+        @click="showSettings = !showSettings"
+    >
+      ⚙
+    </button>
+
+    <div v-if="showSettings" class="settings-popover">
+      <ProgressBarSettings
+          :total-minutes="totalMinutes"
+          @apply-total-time="emitApplyTotalTime"
+          @reset-progress="$emit('reset-progress')"
+      />
+    </div>
+  </div>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { ref } from 'vue'
+import ProgressBarSettings from './ProgressBarSettings.vue'
 
 const props = defineProps({
   totalMinutes: {
@@ -83,10 +70,6 @@ const props = defineProps({
     type: Boolean,
     required: true,
   },
-  canRemoveLastSegment: {
-    type: Boolean,
-    required: true,
-  },
   sessionStartLabel: {
     type: String,
     required: true,
@@ -101,67 +84,40 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['apply-total-time', 'add-segment', 'remove-last-segment', 'start-growth', 'stop-growth'])
+const emit = defineEmits([
+  'apply-total-time',
+  'add-segment',
+  'toggle-running',
+  'reset-progress',
+])
 
-const hours = ref(Math.floor(props.totalMinutes / 60))
-const minutes = ref(props.totalMinutes % 60)
+const showSettings = ref(false)
 
-watch(
-  () => props.totalMinutes,
-  (nextValue) => {
-    hours.value = Math.floor(nextValue / 60)
-    minutes.value = nextValue % 60
-  },
-  { immediate: true }
-)
-
-const normalizedTotalMinutes = computed(() => {
-  const safeHours = Math.max(0, Math.floor(Number(hours.value) || 0))
-  const safeMinutes = Math.max(0, Math.floor(Number(minutes.value) || 0))
-
-  return safeHours * 60 + safeMinutes
-})
-
-function emitApplyTotalTime() {
-  emit('apply-total-time', normalizedTotalMinutes.value)
+function emitApplyTotalTime(nextTotalMinutes) {
+  emit('apply-total-time', nextTotalMinutes)
+  showSettings.value = false
 }
-
 </script>
 
 <style scoped>
 .controls {
+  position: relative;
   margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.main-controls {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
 
-.time-inputs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.time-inputs label {
-  font-size: 14px;
-  color: #374151;
-}
-
-.time-inputs input {
-  width: 88px;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  padding: 10px 12px;
-  font-size: 15px;
-  box-sizing: border-box;
-}
-
-.apply-button,
 .add-button,
 .run-button,
-.remove-button {
+.settings-button {
   border: none;
   border-radius: 10px;
   padding: 10px 16px;
@@ -171,10 +127,22 @@ function emitApplyTotalTime() {
   background: #111827;
 }
 
+.run-button {
+  min-width: 56px;
+  padding: 10px 14px;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.settings-button {
+  min-width: 44px;
+  padding: 10px 12px;
+  font-size: 17px;
+  line-height: 1;
+}
+
 .add-button:disabled,
-.apply-button:disabled,
-.run-button:disabled,
-.remove-button:disabled {
+.run-button:disabled {
   cursor: not-allowed;
   opacity: 0.45;
 }
@@ -182,6 +150,19 @@ function emitApplyTotalTime() {
 .status {
   font-size: 14px;
   color: #4b5563;
-  flex-basis: 100%;
+}
+
+.settings-wrapper {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+}
+
+.settings-popover {
+  position: absolute;
+  bottom: calc(100% + 10px); /* вверх */
+  right: 0;                  /* по правому краю кнопки */
+  z-index: 100;
+  transform: translateX(-50%); /* сдвиг влево на ширину панели */
 }
 </style>

@@ -1,4 +1,11 @@
 <template>
+  <div
+      v-if="selectedSegment"
+      class="activity-label"
+      :class="activityLabelClass"
+  >
+    {{ activityLabelText }}
+  </div>
   <div ref="progressBarRef" class="progress-bar">
     <template v-for="(segment, index) in segments" :key="index">
       <div
@@ -47,6 +54,18 @@ const props = defineProps({
     type: Number,
     default: null,
   },
+  isRunning: {
+    type: Boolean,
+    required: true,
+  },
+  selectedSegment: {
+    type: Object,
+    default: null,
+  },
+  activeSegment: {
+    type: Object,
+    default: null,
+  },
 })
 
 const emit = defineEmits(['select-segment', 'start-handle-drag'])
@@ -60,6 +79,32 @@ const cumulativeDurations = computed(() => {
     sum += segment.duration
     return sum
   })
+})
+
+const activityLabelText = computed(() => {
+  if (!props.activeSegment) {
+    return ''
+  }
+
+  if (!props.isRunning) {
+    return 'На паузе'
+  }
+
+  return props.activeSegment.type === 'work'
+      ? 'Ебошу, ебошу!'
+      : 'Фух, чилю!'
+})
+
+const activityLabelClass = computed(() => {
+  if (!props.activeSegment) {
+    return ''
+  }
+
+  if (!props.isRunning) {
+    return 'paused'
+  }
+
+  return props.activeSegment.type
 })
 
 function getHandleLeftPx(index) {
@@ -193,5 +238,46 @@ function handlePointerDown(index, event) {
   .handle {
     width: 18px;
   }
+}
+
+.activity-label {
+  width: fit-content;
+  margin: 0 0 10px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 18px;
+  font-weight: 700;
+  color: white;
+  animation: soft-bounce 1.4s ease-in-out infinite;
+}
+
+.activity-label.work {
+  background: #b91c1c;
+}
+
+.activity-label.rest {
+  background: #15803d;
+}
+
+@keyframes soft-bounce {
+  0% {
+    transform: translateY(0);
+    opacity: 0.88;
+  }
+
+  50% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateY(0);
+    opacity: 0.88;
+  }
+}
+
+.activity-label.paused {
+  background: #4b5563;
+  animation: none;
 }
 </style>
