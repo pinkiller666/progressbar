@@ -19,23 +19,22 @@
         {{ isRunning ? '■' : '▶' }}
       </button>
 
-
     </div>
 
     <div class="status">
       {{ statusText }}
     </div>
   </div>
-  <div class="settings-wrapper">
+  <div ref="settingsWrapperRef" class="settings-wrapper" >
     <button
         class="settings-button"
         type="button"
-        @click="showSettings = !showSettings"
+        @click.stop="handleSettingsClick"
     >
       ⚙
     </button>
 
-    <div v-if="showSettings" class="settings-popover">
+    <div v-if="showSettings" class="settings-popover" @click.stop>
       <ProgressBarSettings
           :total-minutes="totalMinutes"
           @apply-total-time="emitApplyTotalTime"
@@ -82,6 +81,16 @@ const props = defineProps({
     type: String,
     required: true,
   },
+  showSettings: {
+    type: Boolean,
+    required: true,
+  },
+})
+
+const settingsWrapperRef = ref(null)
+
+defineExpose({
+  settingsWrapperRef,
 })
 
 const emit = defineEmits([
@@ -89,13 +98,18 @@ const emit = defineEmits([
   'add-segment',
   'toggle-running',
   'reset-progress',
+  'toggle-settings',
 ])
 
-const showSettings = ref(false)
 
 function emitApplyTotalTime(nextTotalMinutes) {
   emit('apply-total-time', nextTotalMinutes)
-  showSettings.value = false
+  emit('toggle-settings')
+}
+
+function handleSettingsClick() {
+  console.log('settings button clicked')
+  emit('toggle-settings')
 }
 </script>
 

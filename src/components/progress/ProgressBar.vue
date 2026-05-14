@@ -1,36 +1,42 @@
 <template>
-  <div
-      v-if="selectedSegment"
-      class="activity-label"
-      :class="activityLabelClass"
-  >
-    {{ activityLabelText }}
-  </div>
-  <div ref="progressBarRef" class="progress-bar">
-    <template v-for="(segment, index) in segments" :key="index">
-      <div
-        class="segment"
-        :class="[
-          segment.type,
-          { selected: selectedSegmentIndex === index }
-        ]"
-        :style="{ width: `${(segment.duration / totalMinutes) * 100}%` }"
-        @click="$emit('select-segment', index)"
-        :title="getSegmentTitle(segment)"
-      />
+  <div class="progress-wrapper">
+    <div
+        v-if="activeSegment"
+        class="activity-label"
+        :class="activityLabelClass"
+    >
+      {{ activityLabelText }}
+    </div>
 
-      <div
-        class="handle"
-        :class="[
-          `handle-${segment.type}`,
-          { dragging: draggingHandleIndex === index }
-        ]"
-        :data-index="index"
-        :style="{ left: `${getHandleLeftPx(index)}px` }"
-        @mousedown.prevent="handlePointerDown(index, $event)"
-        @touchstart.prevent="handlePointerDown(index, $event)"
-      />
-    </template>
+    <div ref="progressBarRef" class="progress-bar">
+      <template v-for="(segment, index) in segments" :key="index">
+        <div
+            class="segment"
+            :class="[
+            segment.type,
+            { selected: selectedSegmentIndex === index }
+          ]"
+            :style="{ width: `${(segment.duration / totalMinutes) * 100}%` }"
+            :title="getSegmentTitle(segment)"
+            @click.stop="$emit('select-segment', index)"
+        />
+
+        <div
+            class="handle"
+            :class="[
+            `handle-${segment.type}`,
+            { dragging: draggingHandleIndex === index }
+          ]"
+            :data-index="index"
+            :style="{ left: `${getHandleLeftPx(index)}px` }"
+            @mousedown.stop.prevent="handlePointerDown(index, $event)"
+            @mouseup.stop
+            @touchstart.stop.prevent="handlePointerDown(index, $event)"
+            @touchend.stop
+            @click.stop="$emit('select-segment', index)"
+        />
+      </template>
+    </div>
   </div>
 </template>
 
@@ -240,17 +246,6 @@ function handlePointerDown(index, event) {
   }
 }
 
-.activity-label {
-  width: fit-content;
-  margin: 0 0 10px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  font-size: 18px;
-  font-weight: 700;
-  color: white;
-  animation: soft-bounce 1.4s ease-in-out infinite;
-}
-
 .activity-label.work {
   background: #b91c1c;
 }
@@ -279,5 +274,23 @@ function handlePointerDown(index, event) {
 .activity-label.paused {
   background: #4b5563;
   animation: none;
+}
+
+.progress-wrapper {
+  position: relative;
+}
+
+.activity-label {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  z-index: 20;
+  width: fit-content;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 18px;
+  font-weight: 700;
+  color: white;
+  animation: soft-bounce 1.4s ease-in-out infinite;
 }
 </style>
